@@ -1,0 +1,175 @@
+-- [[ KAZUO HUB - BYPASS EDITION ]]
+
+-- 1. SUPER BYPASS ANTI-KICK (Reforçado)
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+
+local mt = getrawmetatable(game)
+local oldNamecall = mt.__namecall
+local oldIndex = mt.__index
+setreadonly(mt, false)
+
+mt.__namecall = newcclosure(function(self, ...)
+    local method = getnamecallmethod()
+    if (method == "Kick" or method == "kick") and self == LocalPlayer then
+        return nil
+    end
+    return oldNamecall(self, ...)
+end)
+
+mt.__index = newcclosure(function(self, idx)
+    if idx == "Size" and self:IsA("Part") and self.Name == "HumanoidRootPart" then
+        return Vector3.new(2, 2, 1) -- Engana o Anti-Cheat sobre o tamanho da Hitbox
+    end
+    return oldIndex(self, idx)
+end)
+setreadonly(mt, true)
+
+-- 2. CARREGAMENTO DO MENU
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "KAZUO HUB",
+   LoadingTitle = "Iniciando Kazuo Hub...",
+   LoadingSubtitle = "by KAZUO",
+})
+
+-- Variáveis de Controle
+local AimAssistEnabled = false
+local HitboxEnabled = false
+local EspLineEnabled = false
+local InfiniteAmmoEnabled = false
+local HitboxSize = 15 
+local Smoothness = 0.1
+
+-- Loop de Cor Rainbow
+local RainbowColor = Color3.new(1,1,1)
+task.spawn(function()
+    while task.wait() do
+        RainbowColor = Color3.fromHSV(tick() % 5 / 5, 1, 1)
+    end
+end)
+
+---
+--- SEÇÃO MUNIÇÃO (NOVA)
+---
+local TabAmmo = Window:CreateTab("MUNIÇÃO", 4483345998)
+
+TabAmmo:CreateToggle({
+   Name = "Munição Infinita & No Reload",
+   CurrentValue = false,
+   Flag = "AmmoToggle",
+   Callback = function(Value)
+      InfiniteAmmoEnabled = Value
+   end,
+})
+
+-- Lógica de Munição Infinita
+RunService.Stepped:Connect(function()
+    if InfiniteAmmoEnabled then
+        local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+        if tool then
+            -- Tenta encontrar variáveis de munição comuns em sistemas de armas
+            for _, v in pairs(tool:GetDescendants()) do
+                if v:IsA("IntValue") or v:IsA("NumberValue") then
+                    if v.Name:lower():find("ammo") or v.Name:lower():find("mag") or v.Name:lower():find("cur") then
+                        v.Value = 999
+                    end
+                end
+            end
+            -- Tenta burlar scripts de recarga (No Reload)
+            local config = tool:FindFirstChild("Configuration") or tool:FindFirstChild("GunSettings")
+            if config then
+                local reload = config:FindFirstChild("ReloadTime") or config:FindFirstChild("Reload")
+                if reload then reload.Value = 0 end
+            end
+        end
+    end
+end)
+
+---
+--- SEÇÃO AIM ASSIST
+---
+local TabAim = Window:CreateTab("AIM ASSIST", 4483345998)
+TabAim:CreateToggle({
+   Name = "Ativar AIM ASSIST",
+   CurrentValue = false,
+   Callback = function(v) AimAssistEnabled = v end,
+})
+
+RunService.RenderStepped:Connect(function()
+    if AimAssistEnabled then
+        local Target = nil
+        local Shortest = 500
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") and p.Character.Humanoid.Health > 0 then
+                local pos, vis = workspace.CurrentCamera:WorldToViewportPoint(p.Character.HumanoidRootPart.Position)
+                if vis then
+                    local mag = (Vector2.new(pos.X, pos.Y) - game:GetService("UserInputService"):GetMouseLocation()).Magnitude
+                    if mag < Shortest then
+                        Target = p
+                        Shortest = mag
+                    end
+                end
+            end
+        end
+        if Target then
+            workspace.CurrentCamera.CFrame = workspace.CurrentCamera.CFrame:Lerp(CFrame.new(workspace.CurrentCamera.CFrame.Position, Target.Character.HumanoidRootPart.Position), Smoothness)
+        end
+    end
+end)
+
+---
+--- SEÇÃO HITBOX (RAINBOW)
+---
+local TabHit = Window:CreateTab("HITBOX", 4483345998)
+TabHit:CreateToggle({
+   Name = "Ativar HITBOX (Rainbow)",
+   CurrentValue = false,
+   Callback = function(v) HitboxEnabled = v end,
+})
+
+task.spawn(function()
+    while task.wait(0.1) do
+        if HitboxEnabled then
+            for _, p in pairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                    local hrp = p.Character.HumanoidRootPart
+                    hrp.Size = Vector3.new(HitboxSize, HitboxSize, HitboxSize)
+                    hrp.Transparency = 0.7 
+                    hrp.Color = RainbowColor
+                    hrp.CanCollide = false
+                end
+            end
+        end
+    end
+end)
+
+---
+--- SEÇÃO ESP (RAINBOW)
+---
+local TabEsp = Window:CreateTab("ESP", 4483345998)
+TabEsp:CreateToggle({
+   Name = "ESP Line (Rainbow)",
+   CurrentValue = false,
+   Callback = function(v) EspLineEnabled = v end,
+})
+
+local function CreateESP(p)
+    local l = Drawing.new("Line")
+    RunService.RenderStepped:Connect(function()
+        if EspLineEnabled and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            local pos, vis = workspace.CurrentCamera:WorldToViewportPoint(p.Character.HumanoidRootPart.Position)
+            if vis then
+                l.Visible = true
+                l.From = Vector2.new(workspace.CurrentCamera.ViewportSize.X/2, workspace.CurrentCamera.ViewportSize.Y)
+                l.To = Vector2.new(pos.X, pos.Y)
+                l.Color = RainbowColor
+            else l.Visible = false end
+        else l.Visible = false end
+    end)
+end
+
+for _, p in pairs(Players:GetPlayers()) do if p ~= LocalPlayer then CreateESP(p) end end
+Players.PlayerAdded:Connect(CreateESP)
